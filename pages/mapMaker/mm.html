@@ -1,39 +1,66 @@
 <!DOCTYPE html>
-<html>
-
+<html lang="en">
 <head>
+    <meta charset="utf-8" />
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#ffffff" />
     <title>Map Example</title>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
-    <link rel="stylesheet" href="style.css">
-    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="mm.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
-
 <body>
 
-    <button id="gps-button">Location</button>
-    <p><strong>Total Distance:</strong> <span id="total-distance">0</span> m
-        <strong>Estimated Steps:</strong> <span id="total-steps">0</span>
-    </p>
     <div id="map"></div>
 
-    <div id="info-panel">
-        <h3>Scouting Route</h3>
-        <div style="display: flex; align-items: center;">
-            <label for="stride">StepLength(m):</label>
-            <input type="number" id="stride" value="0.75" step="0.01" />
+    <header id="topbar">
+        <div class="stats">
+            <div class="stat">
+                <span class="label">Distance</span>
+                <span><span class="value" id="total-distance">0</span><span class="unit">m</span></span>
+            </div>
+            <div class="stat">
+                <span class="label">Steps</span>
+                <span class="value" id="total-steps">0</span>
+            </div>
         </div>
+        <button id="gps-button" type="button" aria-label="Use my current location">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor"
+                    d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A8.99 8.99 0 0 0 13 3.06V1h-2v2.06A8.99 8.99 0 0 0 3.06 11H1v2h2.06A8.99 8.99 0 0 0 11 20.94V23h2v-2.06A8.99 8.99 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/>
+            </svg>
+            <span>Locate</span>
+        </button>
+    </header>
 
-        <h4>Step-Degree Input</h4>
-<div class="input-row">
-    <textarea id="route-steps" rows="4"
-        placeholder="Format(degree,step): 0,100 [Enter] 90,200 [Enter] 45,150"></textarea>
-    <button onclick="plotRouteFromInput()">Draw Route</button>
-</div>
-
-
-    </div>
+    <section id="sheet" aria-label="Route settings">
+        <button id="sheet-toggle" type="button" aria-expanded="false" aria-controls="sheet-body">
+            <span class="drag-bar" aria-hidden="true"></span>
+            <span class="sheet-header">
+                <span class="sheet-title">Scouting Route</span>
+                <span class="chevron" aria-hidden="true">▾</span>
+            </span>
+        </button>
+        <div class="sheet-body" id="sheet-body">
+            <div class="field">
+                <label for="stride">Step length (m)</label>
+                <input type="number" id="stride" value="0.75" step="0.01"
+                       min="0.01" inputmode="decimal" />
+            </div>
+            <div class="field">
+                <label for="route-steps">Route — one <code>degree,steps</code> per line</label>
+                <textarea id="route-steps" rows="3"
+                          placeholder="0,100&#10;90,200&#10;-45,150"
+                          autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+            </div>
+            <div class="button-row">
+                <button id="draw-button" class="primary" type="button">Draw Route</button>
+                <button id="clear-button" class="secondary" type="button">Clear</button>
+            </div>
+        </div>
+    </section>
 
     <script src="mm.js"></script>
 </body>
-
 </html>
