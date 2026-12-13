@@ -1,171 +1,94 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <title>Compass Steps Path Plotter</title>
-    <style>
-        #map { height: 80vh; width: 100%; margin-top: 10px; }
-        #controls { background: #f9f9f9; padding: 10px; border: 1px solid #ccc; margin-bottom: 5px; }
-        textarea, input { width: 100%; margin-top: 5px; }
-        button { margin-top: 5px; }
-    </style>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <meta charset="utf-8" />
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Map Example</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="mm.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
-    <h3>GPS Compass Steps Path Visualization</h3>
-
-    <button onclick="toggleControls()" id="toggleBtn">Minimize Controls</button>
-
-    <div id="controls">
-        <label>Enter Degree-Step pairs (format: degree,steps per line):</label>
-        <textarea id="stepsInput" rows="10">260,40
-180,207
-140,58
-250,44
-320,210
-320,60
-310,122
-320,108
-310,35
-310,68
-220,8
-270,30
-220,50
-270,25
-170,134
-180,70
-240,34
-170,132
-220,35
-180,160
-260,20</textarea>
-
-        <label>Start Position (manual lat, lon):</label>
-        <input type="text" id="manualPosition" placeholder="e.g., 23.74875,90.42452">
-
-        <label>Search for location:</label>
-        <input type="text" id="locationSearch" placeholder="Enter location name...">
-        <button onclick="geocodeSearch()">Search & Set Start Location</button>
-
-        <button onclick="startPlot()">Plot Steps</button>
-    </div>
 
     <div id="map"></div>
 
-    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
-    <script>
-        let map;
-        let controlsVisible = true;
+    <header id="topbar">
+        <div class="stats">
+            <div class="stat">
+                <span class="label">Distance</span>
+                <span><span class="value" id="total-distance">0</span><span class="unit">m</span></span>
+            </div>
+            <div class="stat">
+                <span class="label">Steps</span>
+                <span class="value" id="total-steps">0</span>
+            </div>
+        </div>
+        <button id="gps-button" type="button" aria-label="Use my current location">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor"
+                    d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A8.99 8.99 0 0 0 13 3.06V1h-2v2.06A8.99 8.99 0 0 0 3.06 11H1v2h2.06A8.99 8.99 0 0 0 11 20.94V23h2v-2.06A8.99 8.99 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/>
+            </svg>
+            <span>Locate</span>
+        </button>
+    </header>
 
-        function toggleControls() {
-            controlsVisible = !controlsVisible;
-            document.getElementById('controls').style.display = controlsVisible ? 'block' : 'none';
-            document.getElementById('toggleBtn').innerText = controlsVisible ? 'Minimize Controls' : 'Show Controls';
-        }
+    <!-- Floating bar shown only while picking points in reverse mode -->
+    <div id="pick-toolbar" class="hidden" role="toolbar" aria-label="Pick mode controls">
+        <button id="undo-point" type="button" aria-label="Undo last point" disabled>↶</button>
+        <span id="pick-count" aria-live="polite">0 points</span>
+        <button id="finish-pick" type="button" class="primary" disabled>Apply</button>
+        <button id="cancel-pick" type="button" aria-label="Cancel picking">✕</button>
+    </div>
 
-        function degreeToRadians(deg) {
-            return deg * (Math.PI / 180);
-        }
+    <section id="sheet" aria-label="Route settings">
+        <button id="sheet-toggle" type="button" aria-expanded="false" aria-controls="sheet-body">
+            <span class="drag-bar" aria-hidden="true"></span>
+            <span class="sheet-header">
+                <span class="sheet-title">Scouting Route</span>
+                <span class="chevron" aria-hidden="true">▾</span>
+            </span>
+        </button>
+        <div class="sheet-body" id="sheet-body">
 
-        function calculateNewPosition(lat, lon, bearingDeg, distanceMeters) {
-            const R = 6378137;
-            const bearing = degreeToRadians(bearingDeg);
-            const δ = distanceMeters / R;
-            const φ1 = degreeToRadians(lat);
-            const λ1 = degreeToRadians(lon);
+            <div class="field">
+                <label for="stride">Step length (m)</label>
+                <input type="number" id="stride" value="0.75" step="0.01"
+                       min="0.01" inputmode="decimal" />
+            </div>
 
-            const φ2 = Math.asin(Math.sin(φ1) * Math.cos(δ) +
-                Math.cos(φ1) * Math.sin(δ) * Math.cos(bearing));
+            <div class="mode-switch" role="tablist" aria-label="Input mode">
+                <button id="mode-forward" class="mode active" type="button"
+                        role="tab" aria-selected="true">Forward</button>
+                <button id="mode-reverse" class="mode" type="button"
+                        role="tab" aria-selected="false">Pick on Map</button>
+            </div>
 
-            const λ2 = λ1 + Math.atan2(Math.sin(bearing) * Math.sin(δ) * Math.cos(φ1),
-                Math.cos(δ) - Math.sin(φ1) * Math.sin(φ2));
+            <div id="forward-panel">
+                <div class="field">
+                    <label for="route-steps">Route — one <code>bearing,steps</code> per line</label>
+                    <textarea id="route-steps" rows="3"
+                              placeholder="0,100&#10;90,200&#10;45,150"
+                              autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+                </div>
+                <div class="button-row">
+                    <button id="draw-button" class="primary" type="button">Draw Route</button>
+                    <button id="clear-button" class="secondary" type="button">Clear</button>
+                </div>
+            </div>
 
-            return [φ2 * 180 / Math.PI, λ2 * 180 / Math.PI];
-        }
+            <div id="reverse-panel" class="hidden">
+                <p class="hint">Tap the map to drop points. Bearing and steps are derived from each segment.</p>
+                <div id="picked-list" class="picked-list" aria-live="polite"></div>
+                <div class="button-row">
+                    <button id="clear-picks" class="secondary" type="button">Clear Picks</button>
+                </div>
+            </div>
 
-        function parseStepsInput() {
-            const inputText = document.getElementById('stepsInput').value.trim();
-            return inputText.split("\n").map(line => {
-                const [deg, steps] = line.split(",").map(Number);
-                return { degree: deg, steps: steps };
-            });
-        }
+        </div>
+    </section>
 
-        function plotPath(startLat, startLon, stepsData) {
-            if (map) map.remove();
-            map = L.map('map').setView([startLat, startLon], 18);
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '© OpenStreetMap contributors'
-            }).addTo(map);
-
-            let pathCoords = [[startLat, startLon]];
-            let currentLat = startLat;
-            let currentLon = startLon;
-
-            L.marker([currentLat, currentLon]).addTo(map).bindPopup('Start Position').openPopup();
-
-            stepsData.forEach((step, index) => {
-                const distanceMeters = step.steps * 0.75;
-                const [newLat, newLon] = calculateNewPosition(currentLat, currentLon, step.degree, distanceMeters);
-
-                currentLat = newLat;
-                currentLon = newLon;
-
-                pathCoords.push([currentLat, currentLon]);
-
-                L.circleMarker([currentLat, currentLon], {
-                    radius: 4,
-                    color: 'red'
-                }).addTo(map).bindPopup(`Step ${index + 1}<br>Heading: ${step.degree}°<br>Steps: ${step.steps}`);
-            });
-
-            L.polyline(pathCoords, { color: 'blue' }).addTo(map);
-        }
-
-        function startPlot() {
-            const stepsData = parseStepsInput();
-            const manualPos = document.getElementById('manualPosition').value.trim();
-
-            if (manualPos) {
-                const [lat, lon] = manualPos.split(",").map(Number);
-                if (!isNaN(lat) && !isNaN(lon)) {
-                    plotPath(lat, lon, stepsData);
-                    return;
-                }
-            }
-
-            if (navigator.geolocation) {
-                navigator.geolocation.getCurrentPosition(position => {
-                    plotPath(position.coords.latitude, position.coords.longitude, stepsData);
-                }, error => {
-                    alert('GPS failed. Please enter manual coordinates or search a location.');
-                });
-            } else {
-                alert('Geolocation not supported. Please use manual coordinates.');
-            }
-        }
-
-        function geocodeSearch() {
-            const locationName = document.getElementById('locationSearch').value.trim();
-            if (!locationName) return;
-
-            fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(locationName)}`)
-                .then(response => response.json())
-                .then(data => {
-                    if (data.length > 0) {
-                        const lat = parseFloat(data[0].lat);
-                        const lon = parseFloat(data[0].lon);
-                        document.getElementById('manualPosition').value = `${lat},${lon}`;
-                        alert(`Location found: ${lat}, ${lon}. Now click "Plot Steps".`);
-                    } else {
-                        alert('Location not found.');
-                    }
-                })
-                .catch(error => {
-                    alert('Error during location search.');
-                    console.error(error);
-                });
-        }
-    </script>
+    <script src="mm.js"></script>
 </body>
 </html>
