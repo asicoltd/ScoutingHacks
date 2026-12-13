@@ -1,66 +1,292 @@
+:root {
+    --accent: #2563eb;
+    --accent-dark: #1d4ed8;
+    --route: #dc2626;
+    --surface: #ffffff;
+    --surface-alt: #f5f5f7;
+    --border: #e5e7eb;
+    --text: #111827;
+    --text-muted: #6b7280;
+
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+
+    --sheet-collapsed: 64px;
+    --sheet-max: min(72dvh, 520px);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+    height: 100%;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+}
+
 body {
-    font-family: Arial, sans-serif;
     margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
     overflow: hidden;
+    overscroll-behavior: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 16px;
+    color: var(--text);
+    background: #000;
+}
+
+/* ---- Map (fills viewport behind everything) ---- */
+#map {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+}
+
+/* ---- Top bar ---- */
+#topbar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: calc(8px + var(--safe-top))
+             calc(12px + var(--safe-right))
+             8px
+             calc(12px + var(--safe-left));
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+}
+
+.stats {
+    display: flex;
+    gap: 16px;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+}
+.stat { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.stat .label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+.stat .value { font-size: 17px; font-weight: 700; }
+.stat .unit { font-size: 11px; color: var(--text-muted); margin-left: 2px; font-weight: 500; }
+
+#gps-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+    white-space: nowrap;
+    transition: transform 0.1s ease, background 0.15s ease;
+}
+#gps-button:active { background: var(--accent-dark); transform: scale(0.97); }
+#gps-button:disabled { opacity: 0.6; cursor: wait; }
+#gps-button svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+/* ---- Bottom sheet ---- */
+#sheet {
+    position: fixed;
+    left: calc(6px + var(--safe-left));
+    right: calc(6px + var(--safe-right));
+    bottom: calc(6px + var(--safe-bottom) + var(--keyboard-inset, 0px));
+    z-index: 1000;
+    max-height: var(--sheet-max);
     display: flex;
     flex-direction: column;
-    height: 100vh;
-}
-
-#graph-container {
-    flex: 1;
-    position: relative;
-}
-
-#input-container {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    padding: 10px;
-    background-color: #f0f0f0;
-}
-
-input,
-button {
-    margin: 5px;
-    padding: 8px;
-}
-
-.form-group {
-    margin-bottom: 15px;
-}
-
-
-.hidden {
-    display: none;
-}
-
-@media screen and (max-width: 600px) {
-    body {
-        font-size: 14px;
-    }
-
-    #input-container {
-        flex-direction: column;
-    }
-
-    input,
-    button {
-        width: 100%;
-    }
-}
-
-/* Updated styles for the graph container and SVG */
-#graph-container {
-    position: relative;
-    flex: 1;
+    background: var(--surface);
+    border-radius: 18px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
     overflow: hidden;
+    transform: translateY(calc(100% - var(--sheet-collapsed)));
+    transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+                bottom 0.15s ease-out;
+    will-change: transform;
+}
+#sheet.expanded { transform: translateY(0); }
+
+#sheet-toggle {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: var(--sheet-collapsed);
+    padding: 10px 16px 8px;
+    border: none;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
+}
+.drag-bar {
+    display: block;
+    width: 40px;
+    height: 4px;
+    border-radius: 2px;
+    background: #d1d5db;
+}
+.sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+}
+.sheet-title { font-size: 16px; font-weight: 600; }
+.chevron {
+    font-size: 14px;
+    color: var(--text-muted);
+    transition: transform 0.3s ease;
+}
+#sheet.expanded .chevron { transform: rotate(180deg); }
+
+.sheet-body {
+    flex: 1;
+    min-height: 0;
+    padding: 0 16px calc(16px + var(--safe-bottom));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
 }
 
-svg {
-    position: absolute;
-    top: 0;
-    left: 0;
+/* ---- Form ---- */
+.field { margin-bottom: 12px; }
+.field label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+.field code {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--surface-alt);
+    font-size: 12px;
+    color: var(--text);
+}
+
+input, textarea, button { font: inherit; color: inherit; }
+
+input[type="number"], textarea {
     width: 100%;
-    height: 100%;
+    padding: 12px;
+    font-size: 16px; /* prevents iOS zoom on focus */
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-alt);
+    outline: none;
+    -webkit-appearance: none;
+    appearance: none;
+    touch-action: manipulation;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+input[type="number"]:focus, textarea:focus {
+    border-color: var(--accent);
+    background: #fff;
+}
+textarea {
+    resize: vertical;
+    min-height: 88px;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 15px;
+    line-height: 1.4;
+}
+
+.button-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 4px;
+}
+.button-row button {
+    flex: 1;
+    min-height: 48px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: transform 0.1s ease, background 0.15s ease;
+}
+.button-row button:active { transform: scale(0.98); }
+button.primary { background: var(--accent); color: #fff; }
+button.primary:active { background: var(--accent-dark); }
+button.secondary {
+    background: var(--surface-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+}
+button.secondary:active { background: #e5e7eb; }
+
+/* ---- Leaflet tweaks ---- */
+.leaflet-top.leaflet-left,
+.leaflet-top.leaflet-right {
+    top: calc(60px + var(--safe-top));
+}
+.leaflet-bottom.leaflet-right {
+    bottom: calc(var(--sheet-collapsed) + 10px + var(--safe-bottom));
+    transition: bottom 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+}
+body.sheet-open .leaflet-bottom.leaflet-right {
+    bottom: calc(var(--sheet-max) + 10px + var(--safe-bottom));
+}
+.leaflet-control-attribution {
+    font-size: 10px;
+    max-width: 60vw;
+}
+
+@media (pointer: coarse) {
+    .leaflet-control-zoom a {
+        width: 44px !important;
+        height: 44px !important;
+        line-height: 44px !important;
+        font-size: 22px !important;
+    }
+}
+
+/* ---- Tablet / desktop: floating side panel ---- */
+@media (min-width: 768px) {
+    #sheet {
+        top: calc(72px + var(--safe-top));
+        right: calc(12px + var(--safe-right));
+        left: auto;
+        bottom: auto;
+        width: 340px;
+        max-height: calc(100dvh - 100px - var(--safe-top) - var(--safe-bottom));
+        transform: none;
+        border-radius: 18px;
+    }
+    #sheet-toggle { cursor: default; pointer-events: none; }
+    #sheet .drag-bar,
+    #sheet .chevron { display: none; }
+    .leaflet-bottom.leaflet-right,
+    body.sheet-open .leaflet-bottom.leaflet-right {
+        bottom: 10px;
+    }
+    #topbar {
+        padding-right: calc(12px + 340px + 12px + var(--safe-right));
+    }
 }
