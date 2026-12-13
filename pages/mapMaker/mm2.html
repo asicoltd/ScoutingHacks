@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#ffffff" />
     <title>Map Example</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <link rel="stylesheet" href="mm.css" />
+    <link rel="stylesheet" href="mm2.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
@@ -34,7 +34,6 @@
         </button>
     </header>
 
-    <!-- Floating bar shown only while picking points in reverse mode -->
     <div id="pick-toolbar" class="hidden" role="toolbar" aria-label="Pick mode controls">
         <button id="undo-point" type="button" aria-label="Undo last point" disabled>↶</button>
         <span id="pick-count" aria-live="polite">0 points</span>
@@ -67,7 +66,7 @@
 
             <div id="forward-panel">
                 <div class="field">
-                    <label for="route-steps">Route — one <code>bearing,steps</code> per line</label>
+                    <label for="route-steps">Route — one <code>bearing,steps</code> per line (0&nbsp;=&nbsp;N, 90&nbsp;=&nbsp;E)</label>
                     <textarea id="route-steps" rows="3"
                               placeholder="0,100&#10;90,200&#10;45,150"
                               autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
@@ -89,6 +88,6 @@
         </div>
     </section>
 
-    <script src="mm.js"></script>
+    <script src="mm2.js"></script>
 </body>
 </html>
