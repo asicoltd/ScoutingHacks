@@ -1,98 +1,162 @@
-// Initialize Leaflet Map
+// ============================================================
+// Map
+// ============================================================
 var map = L.map('map').setView([0, 0], 2);
 
-// Add OpenStreetMap tiles
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+}).addTo(map);
 
-// User GPS marker variables
+var EARTH_RADIUS = 6378137; // metres
+
 var userMarker = null;
 var userPosition = null;
+var routeLine = null;
 
-// Locate user's current position
-function locateUser() {
-    if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(function (position) {
-            userPosition = [position.coords.latitude, position.coords.longitude];
+// ============================================================
+// Bottom sheet UI
+// ============================================================
+var sheet = document.getElementById('sheet');
+var sheetToggle = document.getElementById('sheet-toggle');
 
-            if (!userMarker) {
-                userMarker = L.marker(userPosition, { draggable: true }).addTo(map);
-                userMarker.on('dragend', function (e) {
-                    var pos = e.target.getLatLng();
-                    console.log('User moved marker to:', pos.lat, pos.lng);
-                });
-            } else {
-                userMarker.setLatLng(userPosition);
-            }
+function setSheetOpen(open) {
+    sheet.classList.toggle('expanded', open);
+    document.body.classList.toggle('sheet-open', open);
+    sheetToggle.setAttribute('aria-expanded', String(open));
+}
 
-            map.setView(userPosition, 15);
-        }, function (error) {
-            alert('Geolocation failed: ' + error.message);
+sheetToggle.addEventListener('click', function () {
+    setSheetOpen(!sheet.classList.contains('expanded'));
+});
+
+// ============================================================
+// Position
+// ============================================================
+function setUserPosition(latlng) {
+    userPosition = L.latLng(latlng.lat, latlng.lng);
+    if (!userMarker) {
+        userMarker = L.marker(userPosition, { draggable: true }).addTo(map);
+        userMarker.on('dragend', function (e) {
+            setUserPosition(e.target.getLatLng());
         });
     } else {
-        alert('Geolocation is not supported by this browser.');
+        userMarker.setLatLng(userPosition);
     }
 }
 
-document.getElementById('gps-button').addEventListener('click', locateUser);
+function locateUser() {
+    if (!navigator.geolocation) {
+        alert('Geolocation is not supported by this browser.');
+        return;
+    }
+    var btn = document.getElementById('gps-button');
+    btn.disabled = true;
 
+    navigator.geolocation.getCurrentPosition(function (pos) {
+        btn.disabled = false;
+        setUserPosition(L.latLng(pos.coords.latitude, pos.coords.longitude));
+        map.setView(userPosition, 16);
+    }, function (err) {
+        btn.disabled = false;
+        alert('Geolocation failed: ' + err.message);
+    }, { enableHighAccuracy: true, timeout: 10000 });
+}
+
+// ============================================================
+// Geometry
+// ============================================================
+function moveByBearing(start, bearingDeg, distanceM) {
+    var latRad = start.lat * Math.PI / 180;
+    var brng = bearingDeg * Math.PI / 180;
+
+    var dLat = (distanceM * Math.cos(brng)) / EARTH_RADIUS;
+    var cosLat = Math.cos(latRad);
+    var dLng = Math.abs(cosLat) < 1e-9
+        ? 0
+        : (distanceM * Math.sin(brng)) / (EARTH_RADIUS * cosLat);
+
+    return L.latLng(
+        start.lat + dLat * 180 / Math.PI,
+        start.lng + dLng * 180 / Math.PI
+    );
+}
+
+// ============================================================
+// Route
+// ============================================================
 function plotRouteFromInput() {
     var stride = parseFloat(document.getElementById('stride').value);
-    var stepsText = document.getElementById('route-steps').value.trim();
-
-    if (isNaN(stride) || stride <= 0) {
-        alert("Please enter a valid step size.");
+    if (!isFinite(stride) || stride <= 0) {
+        alert('Please enter a valid step length (m).');
         return;
     }
 
-    if (stepsText === "") {
-        alert("Please enter step and degree data.");
+    var raw = document.getElementById('route-steps').value;
+    var lines = raw.split(/\r?\n/)
+                   .map(function (l) { return l.trim(); })
+                   .filter(Boolean);
+
+    if (lines.length === 0) {
+        alert('Please enter at least one "degree,steps" line.');
         return;
     }
 
-    var lines = stepsText.split("\n");
-    var latlngs = [];
-    var currentLatLng = userPosition ? L.latLng(userPosition[0], userPosition[1]) : map.getCenter();
-    var currentAngle = 0;
-    var totalSteps = 0; 
+    var start = userPosition || map.getCenter();
+    var current = L.latLng(start.lat, start.lng);
+    var bearing = 0;
+    var totalSteps = 0;
+    var latlngs = [current];
+    var skipped = [];
 
-    latlngs.push(currentLatLng);
+    lines.forEach(function (line, i) {
+        var parts = line.split(/[,;\s]+/);
+        if (parts.length < 2) { skipped.push(i + 1); return; }
 
-    lines.forEach(function (line) {
-        var parts = line.split(",");
-        if (parts.length !== 2) return;
+        var angle = parseFloat(parts[0]);
+        var steps = parseFloat(parts[1]);
 
-        var angle = parseFloat(parts[0].trim());
-        var distanceSteps = parseFloat(parts[1].trim());
+        if (!isFinite(angle) || !isFinite(steps) || steps <= 0) {
+            skipped.push(i + 1);
+            return;
+        }
 
-        if (isNaN(angle) || isNaN(distanceSteps)) return;
+        totalSteps += steps;
 
-        totalSteps += distanceSteps;
+        // ── THE FIX ───────────────────────────────────────
+        // Absolute heading (each angle is a compass bearing):
+        bearing = angle;
+        // If you ever want relative turns instead, use:
+        //   bearing = (bearing + angle) % 360;
+        // ──────────────────────────────────────────────────
 
-        currentAngle += angle;
-
-        var distanceMeters = distanceSteps * stride;
-        var angleRad = (90 - currentAngle) * Math.PI / 180;
-        var dx = distanceMeters * Math.cos(angleRad);
-        var dy = distanceMeters * Math.sin(angleRad);
-
-        currentLatLng = L.latLng(
-            currentLatLng.lat + (dy / 111320),
-            currentLatLng.lng + (dx / (40075000 * Math.cos(currentLatLng.lat * Math.PI / 180) / 360))
-        );
-
-        latlngs.push(currentLatLng);
+        current = moveByBearing(current, bearing, steps * stride);
+        latlngs.push(current);
     });
 
-    var routeLine = L.polyline(latlngs, { color: 'red' }).addTo(map);
-    map.fitBounds(routeLine.getBounds());
+    if (skipped.length) {
+        console.warn('Skipped invalid line(s):', skipped.join(', '));
+    }
 
-    document.getElementById('total-distance').innerText =
-        latlngs.length > 1 ? calculateTotalDistance(latlngs).toFixed(2) : 0;
+    if (latlngs.length < 2) {
+        alert('No valid "degree,steps" lines found.');
+        return;
+    }
 
-    document.getElementById('total-steps').innerText = totalSteps;
+    if (routeLine) map.removeLayer(routeLine);
+    routeLine = L.polyline(latlngs, {
+        color: '#dc2626', weight: 5, opacity: 0.9, lineJoin: 'round'
+    }).addTo(map);
+
+    // Safe on mobile when the keyboard just hid
+    map.invalidateSize();
+    setSheetOpen(false);
+    map.fitBounds(routeLine.getBounds(), { padding: [40, 40] });
+
+    document.getElementById('total-distance').textContent =
+        calculateTotalDistance(latlngs).toFixed(1);
+    document.getElementById('total-steps').textContent = totalSteps;
 }
-
-// Calculate total route distance
 function calculateTotalDistance(latlngs) {
     var total = 0;
     for (var i = 1; i < latlngs.length; i++) {
@@ -100,3 +164,45 @@ function calculateTotalDistance(latlngs) {
     }
     return total;
 }
+
+function clearRoute() {
+    if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+    document.getElementById('total-distance').textContent = '0';
+    document.getElementById('total-steps').textContent = '0';
+}
+
+// ============================================================
+// Wiring
+// ============================================================
+document.getElementById('gps-button').addEventListener('click', locateUser);
+document.getElementById('draw-button').addEventListener('click', plotRouteFromInput);
+document.getElementById('clear-button').addEventListener('click', clearRoute);
+
+// Orientation / resize
+var resizeTimer;
+window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () { map.invalidateSize(); }, 150);
+});
+
+// Keyboard handling: adjust sheet bottom inset when the virtual keyboard
+// appears on browsers that do NOT shrink the layout viewport (iOS Safari).
+(function () {
+    if (!window.visualViewport) return;
+
+    var baseInnerHeight = window.innerHeight;
+    window.addEventListener('orientationchange', function () {
+        setTimeout(function () { baseInnerHeight = window.innerHeight; }, 300);
+    });
+
+    function sync() {
+        var layoutShrunk = window.innerHeight < baseInnerHeight - 80;
+        var kb = Math.max(0, window.innerHeight - window.visualViewport.height);
+        document.documentElement.style.setProperty(
+            '--keyboard-inset',
+            layoutShrunk ? '0px' : kb + 'px'
+        );
+    }
+    window.visualViewport.addEventListener('resize', sync);
+    window.visualViewport.addEventListener('scroll', sync);
+})();
